@@ -41,15 +41,16 @@ public class Main {
 
         Map<Student, Bursa> rezultat = algoritmBurse(input);
 
-        outputRezultat(rezultat);
+        //outputRezultat(rezultat);
 
         AlgorithmInput inputExcel = readInputFromExcel();
         Map<Student, Bursa> rezultatExcel = algoritmBurse(inputExcel);
-        outputRezultat(rezultatExcel);
+        System.out.print("Excel: ");
+        outputRezultat(rezultatExcel, inputExcel.getParticipare());
     }
 
     private static AlgorithmInput readInputFromExcel() {
-        try (FileInputStream fis = new FileInputStream("date_burse.xlsx");
+        try (FileInputStream fis = new FileInputStream("date_burse3.xlsx");
              XSSFWorkbook workbook = new XSSFWorkbook(fis)) {
 
             Sheet sheetMaterii = workbook.getSheet("Materii");
@@ -66,17 +67,32 @@ public class Main {
             List<Specializare> specializari = new ArrayList<>();
             for (int i = 1; i <= sheetSpec.getLastRowNum(); i++) {
                 Row row = sheetSpec.getRow(i);
+                if (row == null) continue;
+                if (row.getCell(0) == null) continue;
                 String numeSpec = row.getCell(0).getStringCellValue();
-                String[] numeMaterii = row.getCell(1).getStringCellValue().split(",");
-                List<Materie> materiiSpec = new ArrayList<>();
-                for (String numeMaterie : numeMaterii) {
-                    for (Materie m : materii) {
-                        if (m.getNume().equals(numeMaterie.trim())) {
-                            materiiSpec.add(m);
-                        }
+                String numeMaterie = row.getCell(1).getStringCellValue().trim();
+
+                Specializare specializareExistenta = null;
+                for (Specializare s : specializari) {
+                    if (s.getNume().equals(numeSpec)) {
+                        specializareExistenta = s;
                     }
                 }
-                specializari.add(new Specializare(numeSpec, materiiSpec));
+
+                Materie materieGasita = null;
+                for (Materie m : materii) {
+                    if (m.getNume().equals(numeMaterie)) {
+                        materieGasita = m;
+                    }
+                }
+
+                if (specializareExistenta == null) {
+                    List<Materie> materiiSpec = new ArrayList<>();
+                    if (materieGasita != null) materiiSpec.add(materieGasita);
+                    specializari.add(new Specializare(numeSpec, materiiSpec));
+                } else {
+                    if (materieGasita != null) specializareExistenta.getMaterie().add(materieGasita);
+                }
             }
 
             Sheet sheetStudenti = workbook.getSheet("Studenti");
@@ -105,6 +121,8 @@ public class Main {
             List<Participare> participari = new ArrayList<>();
             for (int i = 1; i <= sheetPart.getLastRowNum(); i++) {
                 Row row = sheetPart.getRow(i);
+                if (row == null) continue;
+                if (row.getCell(0) == null) continue;
                 String numeStudent = row.getCell(0).getStringCellValue();
                 String prenumeStudent = row.getCell(1).getStringCellValue();
                 String numeMaterie = row.getCell(2).getStringCellValue();
@@ -129,6 +147,7 @@ public class Main {
 
             Sheet sheetBurse = workbook.getSheet("Burse");
             List<Bursa> burse = new ArrayList<>();
+
             for (int i = 1; i <= sheetBurse.getLastRowNum(); i++) {
                 Row row = sheetBurse.getRow(i);
                 String tip = row.getCell(0).getStringCellValue();
@@ -202,17 +221,35 @@ public class Main {
         return new AlgorithmInput(listaStudenti, participareList, listaBurse);
     }
 
-    private static void outputRezultat(Map<Student, Bursa> rezultat) {
+    private static void outputRezultat(Map<Student, Bursa> rezultat,  List<Participare> participari) {
+        int anulCurent = Year.now().getValue();
         for (Map.Entry<Student, Bursa> entry : rezultat.entrySet()) {
             Student student = entry.getKey();
             Bursa bursa = entry.getValue();
-            System.out.println(student.getPrenume() +
-                    " " +
-                    student.getNume() +
-                    " - " +
-                    student.specializare.getNume() +
-                    " - " +
-                    bursa.getTip());
+            int anCurent = anulCurent - student.anDeInceput + 1;
+            int semestruCurent = (anulCurent - student.anDeInceput) * 2;
+            List<Participare> participariAle = participariStudent(student, participari);
+            double medie = mediaNotelorStudentului(student, participariAle);
+            boolean integralist = esteStudentulIntegralist(student, participariAle);
+            if(student.anDeInceput == anulCurent){
+                System.out.println("Nume:        " + student.getPrenume() + " " + student.getNume());
+                System.out.println("Specializare:" + student.specializare.getNume());
+                System.out.println("An de studiu:" + anCurent);
+                System.out.println("Semestru:    " + (semestruCurent+1));
+                System.out.println("Integralist: " + (integralist ? "Da" : "Nu"));
+                //System.out.println("Medie:       " + medie);
+                System.out.println("Bursa = bac o medie peste 8.50 ");
+                System.out.println("");
+            }else{
+                System.out.println("Nume:        " + student.getPrenume() + " " + student.getNume());
+                System.out.println("Specializare:" + student.specializare.getNume());
+                System.out.println("An de studiu:" + anCurent);
+                System.out.println("Semestru:    " + semestruCurent);
+                System.out.println("Integralist: " + (integralist ? "Da" : "Nu"));
+                System.out.println("Medie:       " + medie);
+                System.out.println("Bursa:       " + (medie > 8 ? bursa.getTip() + " (" + bursa.getValoareBursa() + " lei)" : "NU"));
+                System.out.println("");
+            }
         }
     }
 
@@ -296,6 +333,8 @@ public class Main {
                         participare.getMaterie().getNrCredite()
                 )
                 .reduce(0, Integer::sum);
+        if (sumaPonderi == 0) return 0;
+
         return (double) sumaPonderata / sumaPonderi;
     }
 
@@ -303,7 +342,46 @@ public class Main {
     private static Map<Student, Bursa> algoritmBurse(AlgorithmInput input) {
         Map<Student, Bursa> rezultat = new HashMap<>();
 
-        rezultat.put(input.getStudent().getFirst(), input.getBursa().getFirst());
+        for (Student student : input.getStudent()) {
+            List<Participare> participariAle = participariStudent(student, input.getParticipare());
+
+            boolean esteIntegralist = esteStudentulIntegralist(student, participariAle);
+
+            if (!esteIntegralist) {
+                for (Bursa b : input.getBursa()) {
+                    if (b.getTip().equals("Sociala")) {
+                        rezultat.put(student, b);
+                    }
+                }
+                continue;
+            }
+
+            double medie = mediaNotelorStudentului(student, participariAle);
+
+            Bursa bursaAtribuita = null;
+            if (medie >= 9.50) {
+                for (Bursa b : input.getBursa()) {
+                    if (b.getTip().equals("Excelenta")) bursaAtribuita = b;
+                }
+            } else if (medie >= 8.50) {
+                for (Bursa b : input.getBursa()) {
+                    if (b.getTip().equals("Merit")) bursaAtribuita = b;
+                }
+            } else if (medie >= 7.00) {
+                for (Bursa b : input.getBursa()) {
+                    if (b.getTip().equals("Studiu")) bursaAtribuita = b;
+                }
+            } else {
+                for (Bursa b : input.getBursa()) {
+                    if (b.getTip().equals("Sociala")) bursaAtribuita = b;
+                }
+            }
+
+            if (bursaAtribuita != null) {
+                rezultat.put(student, bursaAtribuita);
+            }
+        }
+
         return rezultat;
     }
 }

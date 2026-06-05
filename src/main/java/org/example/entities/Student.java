@@ -26,4 +26,12 @@ public class Student {
     public String getPrenume() {
         return prenume;
     }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        Student student = (Student) o;
+        return nume.equals(student.nume) && prenume.equals(student.prenume);
+    }
 }
