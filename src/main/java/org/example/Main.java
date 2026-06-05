@@ -1,5 +1,8 @@
 package org.example;
 
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.example.entities.Bursa;
 import org.example.entities.Specializare;
 import org.example.entities.Student;
@@ -7,12 +10,16 @@ import org.example.entities.Participare;
 import org.example.entities.Materie;
 import org.example.AlgorithmInput;
 
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.stream.IntStream;
+
+//import org.apache.*;
 
 public class Main {
     static void main(String[] args) {
@@ -35,8 +42,107 @@ public class Main {
         Map<Student, Bursa> rezultat = algoritmBurse(input);
 
         outputRezultat(rezultat);
+
+        AlgorithmInput inputExcel = readInputFromExcel();
+        Map<Student, Bursa> rezultatExcel = algoritmBurse(inputExcel);
+        outputRezultat(rezultatExcel);
     }
 
+    private static AlgorithmInput readInputFromExcel() {
+        try (FileInputStream fis = new FileInputStream("date_burse.xlsx");
+             XSSFWorkbook workbook = new XSSFWorkbook(fis)) {
+
+            Sheet sheetMaterii = workbook.getSheet("Materii");
+            List<Materie> materii = new ArrayList<>();
+            for (int i = 1; i <= sheetMaterii.getLastRowNum(); i++) {
+                Row row = sheetMaterii.getRow(i);
+                String nume = row.getCell(0).getStringCellValue();
+                int credite = (int) row.getCell(1).getNumericCellValue();
+                int semestru = (int) row.getCell(2).getNumericCellValue();
+                materii.add(new Materie(nume, credite, semestru));
+            }
+
+            Sheet sheetSpec = workbook.getSheet("Specializari");
+            List<Specializare> specializari = new ArrayList<>();
+            for (int i = 1; i <= sheetSpec.getLastRowNum(); i++) {
+                Row row = sheetSpec.getRow(i);
+                String numeSpec = row.getCell(0).getStringCellValue();
+                String[] numeMaterii = row.getCell(1).getStringCellValue().split(",");
+                List<Materie> materiiSpec = new ArrayList<>();
+                for (String numeMaterie : numeMaterii) {
+                    for (Materie m : materii) {
+                        if (m.getNume().equals(numeMaterie.trim())) {
+                            materiiSpec.add(m);
+                        }
+                    }
+                }
+                specializari.add(new Specializare(numeSpec, materiiSpec));
+            }
+
+            Sheet sheetStudenti = workbook.getSheet("Studenti");
+            List<Student> studenti = new ArrayList<>();
+            for (int i = 1; i <= sheetStudenti.getLastRowNum(); i++) {
+                Row row = sheetStudenti.getRow(i);
+                String numeSpec = row.getCell(0).getStringCellValue();
+                String nume = row.getCell(1).getStringCellValue();
+                String prenume = row.getCell(2).getStringCellValue();
+                String email = row.getCell(3).getStringCellValue();
+                int anDeInceput = (int) row.getCell(4).getNumericCellValue();
+
+                Specializare spec = null;
+                for (Specializare s : specializari) {
+                    if (s.getNume().equals(numeSpec)) {
+                        spec = s;
+                    }
+                }
+
+                Student student = new Student(spec, nume, prenume, email, null, anDeInceput);
+                spec.getStudenti().add(student);
+                studenti.add(student);
+            }
+
+            Sheet sheetPart = workbook.getSheet("Participari");
+            List<Participare> participari = new ArrayList<>();
+            for (int i = 1; i <= sheetPart.getLastRowNum(); i++) {
+                Row row = sheetPart.getRow(i);
+                String numeStudent = row.getCell(0).getStringCellValue();
+                String prenumeStudent = row.getCell(1).getStringCellValue();
+                String numeMaterie = row.getCell(2).getStringCellValue();
+                int nota = (int) row.getCell(3).getNumericCellValue();
+
+                Student student = null;
+                for (Student s : studenti) {
+                    if (s.getNume().equals(numeStudent) && s.getPrenume().equals(prenumeStudent)) {
+                        student = s;
+                    }
+                }
+
+                Materie materie = null;
+                for (Materie m : materii) {
+                    if (m.getNume().equals(numeMaterie)) {
+                        materie = m;
+                    }
+                }
+
+                participari.add(new Participare(student, materie, nota));
+            }
+
+            Sheet sheetBurse = workbook.getSheet("Burse");
+            List<Bursa> burse = new ArrayList<>();
+            for (int i = 1; i <= sheetBurse.getLastRowNum(); i++) {
+                Row row = sheetBurse.getRow(i);
+                String tip = row.getCell(0).getStringCellValue();
+                int valoare = (int) row.getCell(1).getNumericCellValue();
+                burse.add(new Bursa(tip, valoare));
+            }
+
+            return new AlgorithmInput(studenti, participari, burse);
+
+        } catch (IOException e) {
+            System.out.println("Eroare la citirea fisierului: ");
+            return null;
+        }
+    }
 
     private static AlgorithmInput readInput() {
         List<Materie> listaMaterii = List.of(
